@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GPS</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #020617;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            border-left: 2px solid #334155;
+            border-right: 2px solid #334155;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            text-align: center;
+            pointer-events: none;
+            width: 100%;
+        }
+        #score-container { font-size: 3rem; font-weight: bold; color: #38bdf8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.5); }
+        #speed-tag { font-size: 1rem; color: #5af43f; font-weight: bold; }
+
+        #menu {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.95);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            border: 2px solid #38bdf8;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        button {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background: #38bdf8;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            color: #0f172a;
+        }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="score-container"><span id="score">0</span></div>
+        <div id="speed-tag">𝐕𝐄𝐋𝐎𝐂𝐈𝐃𝐀𝐃: <span id="speed-val">1.0</span>x</div>
+    </div>
+
+    <div id="menu">
+        <h1 id="title">¡NO TE CONFUNDAS!</h1>
+        <p id="final-score" class="hidden"></p>
+        <button onclick="resetGame()">¡EMPEZAR YA!</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const speedEl = document.getElementById('speed-val');
+        const menu = document.getElementById('menu');
+
+        let score = 0;
+        let gameActive = false;
+        let arrows = [];
+        
+        // --- CONFIGURACIÓN DE DIFICULTAD AGRESIVA ---
+        let baseSpeed = 4.0;    // Empezamos mucho más rápido (antes era 2.5)
+        let spawnRate = 1000;   // Una flecha por segundo para empezar
+        let lastSpawn = 0;
+        let difficultyMultiplier = 1.0;
+
+        const types = [
+            { dir: 'Up', char: '↑', color: '#f87171' },
+            { dir: 'Down', char: '↓', color: '#4ade80' },
+            { dir: 'Left', char: '←', color: '#fbbf24' },
+            { dir: 'Right', char: '→', color: '#38bdf8' }
+        ];
+
+        let startX, startY;
+
+        function resize() {
+            canvas.width = Math.min(window.innerWidth, 500);
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnArrow() {
+            const type = types[Math.floor(Math.random() * types.length)];
+            arrows.push({
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: -60,
+                ...type
+            });
+        }
+
+        function resetGame() {
+            score = 0;
+            baseSpeed = 4.0; 
+            difficultyMultiplier = 1.0;
+            spawnRate = 1000;
+            arrows = [];
+            gameActive = true;
+            scoreEl.innerText = "0";
+            speedEl.innerText = "1.0";
+            menu.classList.add('hidden');
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            menu.classList.remove('hidden');
+            document.getElementById('title').innerText = "¡𝗙𝗜𝗡 𝗗𝗘𝗟 𝗝𝗨𝗘𝗚𝗢!";
+            document.getElementById('final-score').innerText = `Puntaje: ${score}`;
+            document.getElementById('final-score').classList.remove('hidden');
+        }
+
+        function update(time) {
+            if (!gameActive) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Spawn de flechas acelerado
+            if (time - lastSpawn > spawnRate) {
+                spawnArrow();
+                lastSpawn = time;
+            }
+
+            // Dibujar y mover flechas
+            for (let i = arrows.length - 1; i >= 0; i--) {
+                const a = arrows[i];
+                a.y += baseSpeed * difficultyMultiplier;
+
+                // Estilo de la flecha
+                ctx.fillStyle = a.color;
+                ctx.font = "bold 65px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(a.char, a.x, a.y);
+
+                if (a.y > canvas.height) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        function handleInput(x1, y1, x2, y2) {
+            if (!gameActive) return;
+
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            if (Math.sqrt(dx*dx + dy*dy) < 30) return;
+
+            let swipeDir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "Right" : "Left") : (dy > 0 ? "Down" : "Up");
+
+            if (arrows.length > 0) {
+                let targetIndex = 0;
+                for(let i=1; i<arrows.length; i++) {
+                    if(arrows[i].y > arrows[targetIndex].y) targetIndex = i;
+                }
+
+                if (swipeDir === arrows[targetIndex].dir) {
+                    arrows.splice(targetIndex, 1);
+                    score++;
+                    
+                    // --- AQUÍ SUBE LA VELOCIDAD ANTES ---
+                    // Cada vez que aciertas, el juego se vuelve un 2% más rápido inmediatamente
+                    difficultyMultiplier += 0.03;
+                    spawnRate = Math.max(300, spawnRate - 15);
+                    
+                    scoreEl.innerText = score;
+                    speedEl.innerText = difficultyMultiplier.toFixed(1);
+                } else {
+                    gameOver();
+                }
+            }
+        }
+
+        window.addEventListener('mousedown', e => { startX = e.clientX; startY = e.clientY; });
+        window.addEventListener('mouseup', e => handleInput(startX, startY, e.clientX, e.clientY));
+        window.addEventListener('touchstart', e => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; });
+        window.addEventListener('touchend', e => { handleInput(startX, startY, e.changedTouches[0].clientX, e.changedTouches[0].clientY); });
+
+    </script>
+</body>
+</html>
